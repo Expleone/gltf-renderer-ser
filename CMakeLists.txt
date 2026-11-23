@@ -404,6 +404,9 @@ set_property(TARGET ${OPTIX_LIB} PROPERTY CUDA_ARCHITECTURES ${LIB_CUDA_ARCHITEC
 # CUDA default compile options for the OptiX device programs.
 #
 
+set(SER_MODE 0 CACHE STRING "SER variant: 0=off, 1=reorder, 2=reorder+hint")
+target_compile_definitions(${OPTIX_LIB} PRIVATE SER_MODE=${SER_MODE})
+
 target_compile_options(${OPTIX_LIB} PRIVATE 
   $<$<COMPILE_LANGUAGE:CUDA>:
     # --machine=64                   # => Implicit for x64 build targets.
@@ -440,7 +443,7 @@ add_executable(${PROJECT_NAME}
 
 set_property(TARGET ${PROJECT_NAME} PROPERTY CUDA_SEPARABLE_COMPILATION ON) # -rdc=true (--relocatable-device-code=true)
 set_property(TARGET ${PROJECT_NAME} PROPERTY CUDA_ARCHITECTURES ${CMAKE_CUDA_ARCHITECTURES}) 
-
+target_compile_definitions(${PROJECT_NAME} PRIVATE SER_MODE=${SER_MODE})
 
 if(MSVC)
 target_compile_options(${PROJECT_NAME} PRIVATE 

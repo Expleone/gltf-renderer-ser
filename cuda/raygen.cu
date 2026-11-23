@@ -36,6 +36,7 @@
 #include "vector_math.h"
 
 
+
 extern "C" {
   __constant__ LaunchParameters theLaunchParameters;
 }
@@ -179,7 +180,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     //}
 
     // // Note that the primary rays and volume scattering miss cases do not offset the ray t_min by sysData.sceneEpsilon.
-    if(theLaunchParameters.SERMode == 0)
+#if SER_MODE == 0
     optixTrace(theLaunchParameters.handle,
                prd.pos, prd.wi, // origin, direction
                epsilon, prd.distance, 0.0f, // tmin, tmax, time
@@ -189,9 +190,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
                OPTIX_RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 
                TYPE_RAY_RADIANCE, NUM_RAY_TYPES, TYPE_RAY_RADIANCE,
                payload.x, payload.y);
-
-    //Basic SER implementation
-    else{
+#elif SER_MODE > 0 && SER_MODE < 100
       optixTraverse(theLaunchParameters.handle,
                 prd.pos, prd.wi, // origin, direction
                 epsilon, prd.distance, 0.0f, // tmin, tmax, time
@@ -202,14 +201,24 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
                 TYPE_RAY_RADIANCE, NUM_RAY_TYPES, TYPE_RAY_RADIANCE,
                 payload.x, payload.y);
 
-      if(theLaunchParameters.SERMode == 1) optixReorder();
-      if(theLaunchParameters.SERMode == 2) {
-        int deadPath = depth == theLaunchParameters.pathLengths.y - 1 || 
-                       optixHitObjectIsMiss();
-        optixReorder(deadPath, 1);
+      #if SER_MODE == 1
+      if(depth > 0) optixReorder();
+      #elif SER_MODE == 3
+
+      if(depth > 0){
+        if(!optixHitObjectIsMiss()){
+          optixReorder(optixHitObjectGetSbtRecordIndex(), 3);
+        }else{
+          optixReorder(0, 3);
+        }
       }
+      
+      
+      #endif
       optixInvoke(payload.x, payload.y);
-    }
+#elif SER_MODE == 100
+
+#endif
     
 
     int terminatePath = 0;
@@ -248,8 +257,11 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     //  // Random walk through scattering volume, sampling the direction according to the phase function.
     //  sampleVolumeScattering(rng2(prd.seed), prd.stack[prd.idxStack].scattering_bias.w, prd.wi);
     //}
-    if(theLaunchParameters.SERMode == 3) optixReorder(terminatePath, 1);
-    // if(terminatePath) break;
+    #if SER_MODE == 2
+    optixReorder();
+    #elif SER_MODE == 4
+    optixReorder(prd.typeEvent, 2);
+    #endif
     
     ++depth; // Next path segment.
   }

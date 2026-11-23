@@ -1627,7 +1627,7 @@ void Application::guiWindow()
       "  Ctrl+LMB = Pick material index from object under mouse cursor.\n\n"
       "Please read the 'GLTF_renderer.exe --help' output and the doc/README.md for more information.\n");
   }
-
+  #if SER_MODE == 100
   if (ImGui::CollapsingHeader("SER settings"))
   { 
     if(ImGui::RadioButton("off", (int*) & m_SERMode, SER_OFF)){
@@ -1646,7 +1646,7 @@ void Application::guiWindow()
       m_launchParameters.SERMode = 3;
     }
   }
-
+  #endif
   if (ImGui::CollapsingHeader("System"))
   { 
     ImGui::RadioButton("off", (int*) & m_benchmarkMode, OFF);

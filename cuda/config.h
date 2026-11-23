@@ -58,4 +58,9 @@
 // 1 == All debug features enabled. Code generated with full debug info. (Really only for debugging, big performance hit!)
 #define USE_DEBUG_EXCEPTIONS 0
 
+
 #endif // CONFIG_H
+
+#ifndef SER_MODE
+#define SER_MODE 0      // default when nothing is passed
+#endif
