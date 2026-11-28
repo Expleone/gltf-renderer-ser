@@ -106,9 +106,9 @@ struct PerRayData
   unsigned int seed;  // Random number generator input.
   
   float3 pos;         // Current surface hit point or volume sample point, in world space
-  float  distance;    // Distance from the ray origin to the current position, in world space. Needed for absorption of nested materials.
+  // float  distance;    // Distance from the ray origin to the current position, in world space. Needed for absorption of nested materials.
   
-  float3 wo;          // Outgoing direction, to observer, in world space.
+  // float3 wo;          // Outgoing direction, to observer, in world space.
   float3 wi;          // Incoming direction, to light, in world space.
 
   float3 radiance;    // Radiance along the current path segment.
@@ -119,7 +119,7 @@ struct PerRayData
   
   unsigned int flags; // Bitfield with flags. See FLAG_* defines above for its contents.
 
-  float3 sigma_t;     // Extinction coefficient (sigma_a + sigma_s) in a homogeneous medium.
+  // float3 sigma_t;     // Extinction coefficient (sigma_a + sigma_s) in a homogeneous medium.
   //int    walk;        // Number of random walk steps done through scattering volume.
   //float3 pdfVolume;   // Volume extinction sample pdf. Used to adjust the throughput along the random walk.
 

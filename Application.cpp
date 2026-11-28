@@ -1638,12 +1638,16 @@ void Application::guiWindow()
       m_launchParameters.SERMode = 1;
     }
     ImGui::SameLine();
-    if(ImGui::RadioButton("dp before shading", (int*) & m_SERMode, RUSSIAN_ROULETTE)){
+    if(ImGui::RadioButton("compacting", (int*) & m_SERMode, COMPACTING)){
       m_launchParameters.SERMode = 2;
     }
     ImGui::SameLine();
-    if(ImGui::RadioButton("dp after shading", (int*) & m_SERMode, SORT_AFTER_SHADING)){
+    if(ImGui::RadioButton("minimal+hint", (int*) & m_SERMode, HINT)){
       m_launchParameters.SERMode = 3;
+    }
+    ImGui::SameLine();
+    if(ImGui::RadioButton("compacting+hint", (int*) & m_SERMode, COMPACTING_HINT)){
+      m_launchParameters.SERMode = 4;
     }
   }
   #endif

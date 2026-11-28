@@ -223,8 +223,9 @@ public:
   enum SERMode : int{
     SER_OFF,
     MINIMAL,
-    RUSSIAN_ROULETTE,
-    SORT_AFTER_SHADING
+    COMPACTING,
+    HINT,
+    COMPACTING_HINT
   };
 
   Application(GLFWwindow* window, Options const& options);

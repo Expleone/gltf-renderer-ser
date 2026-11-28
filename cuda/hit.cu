@@ -1412,11 +1412,11 @@ __forceinline__ __device__ void chRadiance()
 
   thePrd->flags |= FLAG_HIT; // Required to distinguish surface hits from random walk miss.
 
-  thePrd->distance = optixGetRayTmax(); // Return the current path segment distance
+  float distance = optixGetRayTmax(); // Return the current path segment distance
   
   // PRECISION Calculate this from the object space vertex positions and transform to world for better accuracy when needed.
   // Same as: thePrd->pos = optixGetWorldRayOrigin() + optixGetWorldRayDirection() * optixGetRayTmax();
-  thePrd->pos += thePrd->wi * thePrd->distance;
+  thePrd->pos += thePrd->wi * distance;
 
   if (0.0f <= theLaunchParameters.picking.x)
   {
@@ -1430,7 +1430,7 @@ __forceinline__ __device__ void chRadiance()
   // with the transmittance along this segment before adding surface or light radiance!
   if (0 < thePrd->idxStack) // This assumes the first stack entry is vaccuum.
   {
-    thePrd->throughput *= expf(thePrd->sigma_t * -thePrd->distance);
+    thePrd->throughput *= expf(make_float3(thePrd->stack[thePrd->idxStack].absorption_ior) * -distance);
 
     // Increment the volume scattering random walk counter.
     // Unused when FLAG_VOLUME_SCATTERING is not set.
@@ -1458,7 +1458,7 @@ __forceinline__ __device__ void chRadiance()
   // Keeps the material stack from overflowing at silhouettes.
   // Prevents that silhouettes of thin-walled materials use the backface material.
   // Using the true geometry normal attribute as originally defined on the frontface!
-  const bool isFrontFace = (0.0f <= dot(thePrd->wo, state.Ng));
+  const bool isFrontFace = (0.0f <= dot(-thePrd->wi, state.Ng));
 
   // Flip the normals to the side the ray hit.
   if (!isFrontFace)
@@ -1500,7 +1500,7 @@ __forceinline__ __device__ void chRadiance()
   // because that would interact with the material.ior which the spec says it doesn't.
   // fabsf(cosTheta)) because this is before flipping the state.Nc to the ray side.
   const float frCoat = (0.0f < state.clearcoat && (isFrontFace || state.isThinWalled)) 
-                     ? state.clearcoat * ior_fresnel(1.5f / state.ior1, fabsf(dot(thePrd->wo, state.Nc)))
+                     ? state.clearcoat * ior_fresnel(1.5f / state.ior1, fabsf(dot(-thePrd->wi, state.Nc)))
                      : 0.0f;
 
   // FIXME Implement arbitrary mesh lights. This only handles geometry emission on implicit hits.
@@ -1534,7 +1534,7 @@ __forceinline__ __device__ void chRadiance()
   float  frDielectric  = 0.0f;
   float3 frIridescence = make_float3(0.0f);
 
-  const float VdotN = dot(thePrd->wo, state.N); // cosTheta of the view vector to the shading normal.
+  const float VdotN = dot(-thePrd->wi, state.N); // cosTheta of the view vector to the shading normal.
   // This Monte Carlo decision takes care of the mix between non-iridescence and iridescence cases.
   // For state.iridescence == 0.0f thinfilm is always false, for state.iridescence == 1.0f thinfilm is always true.
   const bool thinfilm = (rng(thePrd->seed) < state.iridescence);
@@ -1596,7 +1596,7 @@ __forceinline__ __device__ void chRadiance()
   }
 
   state.xi = rng2(thePrd->seed);
-  state.k1 = thePrd->wo;         // == -optixGetWorldRayDirection()
+  state.k1 = -thePrd->wi;         // == -optixGetWorldRayDirection()
 
   // Ambient occlusion should not really be required with a global illumination renderer
   // but many glTF models are very low-resolution geometry and details are baked into normal and occlusion maps.
@@ -1686,7 +1686,7 @@ __forceinline__ __device__ void chRadiance()
     }
 
     // Update the extinction coefficient sigma_t.
-    thePrd->sigma_t = make_float3(thePrd->stack[idx].absorption_ior);   // sigma_a
+    // thePrd->sigma_t = make_float3(thePrd->stack[idx].absorption_ior);   // sigma_a
                     //+ make_float3(thePrd->stack[idx].scattering_bias); // + sigma_s
 
     //thePrd->walk = 0; // Reset the number of random walk steps taken when crossing any volume boundary.
