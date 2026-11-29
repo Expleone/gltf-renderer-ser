@@ -104,6 +104,9 @@ struct PerRayData
   int idxStack;       // Top of material stack index.
   
   unsigned int seed;  // Random number generator input.
+#if SER_MODE == 5 || SER_MODE == 6 || SER_MODE == 100
+  float sampleLobe;   // SER_MODE 5/6: lobe-selection sample drawn in raygen before optixReorder(). Used as the coherence hint and consumed by closest-hit.
+#endif
   
   float3 pos;         // Current surface hit point or volume sample point, in world space
   // float  distance;    // Distance from the ray origin to the current position, in world space. Needed for absorption of nested materials.

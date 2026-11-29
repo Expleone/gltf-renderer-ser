@@ -404,8 +404,9 @@ set_property(TARGET ${OPTIX_LIB} PROPERTY CUDA_ARCHITECTURES ${LIB_CUDA_ARCHITEC
 # CUDA default compile options for the OptiX device programs.
 #
 
-set(SER_MODE 0 CACHE STRING "SER variant: 0=off, 1=reorder, 2=reorder+hint")
-target_compile_definitions(${OPTIX_LIB} PRIVATE SER_MODE=${SER_MODE})
+set(SER_MODE 0 CACHE STRING "SER variant: 0=off, 1=reorder before invoke, 2=reorder at end of loop, 3=material hint, 4=lobe-event hint at end of loop, 5=pre-drawn lobe hint before invoke, 6=conditional lobe hint before invoke, 100=runtime selectable")
+set(LOBE_HINT_BITS 2 CACHE STRING "Coherence hint bits for SER_MODE 5 (1 to 16)")
+target_compile_definitions(${OPTIX_LIB} PRIVATE SER_MODE=${SER_MODE} LOBE_HINT_BITS=${LOBE_HINT_BITS})
 
 target_compile_options(${OPTIX_LIB} PRIVATE 
   $<$<COMPILE_LANGUAGE:CUDA>:

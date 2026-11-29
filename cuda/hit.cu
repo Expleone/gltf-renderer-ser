@@ -1583,7 +1583,13 @@ __forceinline__ __device__ void chRadiance()
   weightLobe[LOBE_DIFFUSE_REFLECTION]    = weightBase * (1.0f - state.transmission); // BRDF diffuse dielectric reflection (Lambert). // PERF Currently not referenced below.
 
   // Sample one of the material lobes according to their estimated weight.
+#if SER_MODE == 5 || SER_MODE == 6
+  const float sampleLobe = thePrd->sampleLobe; 
+#elif SER_MODE == 100
+  const float sampleLobe = (theLaunchParameters.SERMode == 5 || theLaunchParameters.SERMode == 6) ? thePrd->sampleLobe : rng(thePrd->seed);
+#else
   const float sampleLobe = rng(thePrd->seed);
+#endif
   int lobe = NUM_LOBES;
   float weight = 0.0f;
   while (--lobe) // Stops when lobe reaches 0!

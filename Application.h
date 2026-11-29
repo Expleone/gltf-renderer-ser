@@ -225,7 +225,9 @@ public:
     MINIMAL,
     COMPACTING,
     HINT,
-    COMPACTING_HINT
+    COMPACTING_HINT,
+    LOBE_HINT,
+    CONDITIONAL_LOBE_HINT
   };
 
   Application(GLFWwindow* window, Options const& options);

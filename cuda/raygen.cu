@@ -42,6 +42,45 @@ extern "C" {
   __constant__ LaunchParameters theLaunchParameters;
 }
 
+#ifndef LOBE_HINT_BITS
+#define LOBE_HINT_BITS 2 // Number of coherence hint bits used by SER_MODE 5 (1 to 16).
+#endif
+
+#if SER_MODE == 5 || SER_MODE == 100
+__forceinline__ __device__ unsigned int lobeHint(const float sampleLobe)
+{
+  const unsigned int numBuckets = 1u << LOBE_HINT_BITS;
+  return min(static_cast<unsigned int>(sampleLobe * static_cast<float>(numBuckets)), numBuckets - 1u);
+}
+#endif
+
+
+#if SER_MODE == 6 || SER_MODE == 100
+
+
+__forceinline__ __device__ unsigned int conditionalLobeHint(const MaterialData& material, const float sampleLobe){
+  float weightBase = 1;
+
+  const float wMetal = weightBase * material.metallicFactor;
+  weightBase -= wMetal;
+
+  const float wTransmission = weightBase * material.transmissionFactor;
+
+  if (sampleLobe < wMetal){
+    return 1;
+  }
+  return (sampleLobe < wMetal + wTransmission) ? 2 : 3;
+}
+
+__forceinline__ __device__ unsigned int conditionalLobeHintForHitObject(const float sampleLobe){
+  if (optixHitObjectIsMiss()){
+    return 0;
+  }
+  const HitGroupData* hitGroupData = reinterpret_cast<const HitGroupData*>(optixHitObjectGetSbtDataPointer());
+  return conditionalLobeHint(hitGroupData->materialData, sampleLobe);
+}
+#endif
+
 #if 0 // FIXME Volume scattering is not implemented. No glTF extension for that.
 __forceinline__ __device__ float3 safe_div(const float3& a, const float3& b)
 {
@@ -215,7 +254,12 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
         }
       }
       
-      
+      #elif SER_MODE == 5
+      prd.sampleLobe = rng(prd.seed);
+      if (depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
+      #elif SER_MODE == 6
+      prd.sampleLobe = rng(prd.seed);
+      if (depth > 0) optixReorder(conditionalLobeHintForHitObject(prd.sampleLobe), 2);
       #endif
       optixInvoke(payload.x, payload.y);
 #elif SER_MODE == 100
@@ -371,6 +415,16 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
             optixReorder(0, 3);
           }
         }
+      }
+      else if(theLaunchParameters.SERMode == 5)
+      {
+        prd.sampleLobe = rng(prd.seed); 
+        if(depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
+      }
+      else if(theLaunchParameters.SERMode == 6)
+      {
+        prd.sampleLobe = rng(prd.seed);
+        if(depth > 0) optixReorder(conditionalLobeHintForHitObject(prd.sampleLobe), 2);
       }
       optixInvoke(payload.x, payload.y);
     }

@@ -1649,6 +1649,14 @@ void Application::guiWindow()
     if(ImGui::RadioButton("compacting+hint", (int*) & m_SERMode, COMPACTING_HINT)){
       m_launchParameters.SERMode = 4;
     }
+    ImGui::SameLine();
+    if(ImGui::RadioButton("lobe hint", (int*) & m_SERMode, LOBE_HINT)){
+      m_launchParameters.SERMode = 5;
+    }
+    ImGui::SameLine();
+    if(ImGui::RadioButton("conditional lobe hint", (int*) & m_SERMode, CONDITIONAL_LOBE_HINT)){
+      m_launchParameters.SERMode = 6;
+    }
   }
   #endif
   if (ImGui::CollapsingHeader("System"))
