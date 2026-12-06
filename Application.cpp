@@ -1149,7 +1149,8 @@ void Application::updateBuffers()
   // Always resize the host output buffer.
   delete[] m_bufferHost;
   m_bufferHost = new float4[numElementsResolution];
-
+  CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferPRD)) );
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&m_launchParameters.bufferPRD), numElementsResolution * sizeof(PerRayData)) );
   switch (m_interop)
   {
   case INTEROP_OFF:
@@ -1157,7 +1158,6 @@ void Application::updateBuffers()
     // Resize the native device buffer.
     CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferAccum)) );
     CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&m_launchParameters.bufferAccum), numElementsResolution * sizeof(float4)) );
-
     // Update the display texture size.
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_hdrTexture);
@@ -4891,6 +4891,11 @@ void Application::cleanup()
     CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferAccum)) );
   }
 
+  if (m_launchParameters.bufferPRD != 0 )
+  {
+    CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferPRD)) );
+  }
+
   if (m_launchParameters.bufferPicking != 0)
   {
     CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferPicking)) );
@@ -6173,6 +6178,7 @@ void Application::initLaunchParameters()
   // Output buffer for the rendered image (HDR linear color).
   // This is initialized inside updateBuffers() depending on the m_interop state.
   m_launchParameters.bufferAccum = nullptr;
+  m_launchParameters.bufferPRD = nullptr;
   
   // Output buffer for the picked material index.
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&m_launchParameters.bufferPicking), sizeof(int)) );

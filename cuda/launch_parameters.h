@@ -36,6 +36,7 @@
 #include <optix.h>
 
 #include "light_definition.h"
+#include "per_ray_data.h"
 
 struct LaunchParameters
 {
@@ -61,6 +62,7 @@ struct LaunchParameters
   // 4 byte alignment
   //unsigned int width;
   //unsigned int height;
+  PerRayData* bufferPRD;
 
   unsigned int SERMode; // 0 == off, 1 == minimal, 2 == russian roulette
   unsigned int iteration;    // Sub-frame iteration index.

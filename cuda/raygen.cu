@@ -153,25 +153,25 @@ __forceinline__ __device__ void sampleVolumeScattering(const float2 xi, const fl
 #if SER_MODE != 100
 // Called by raygen.
 // @return radiance
-__forceinline__ __device__ float3 integrator(PerRayData& prd)
+__forceinline__ __device__ float3 integrator(PerRayData* prd)
 {
   // The integrator starts with black radiance and full path throughput.
-  prd.radiance   = make_float3(0.0f);
-  prd.pdf        = 0.0f;
-  prd.throughput = make_float3(1.0f);
-  prd.occlusion  = 1.0f;
-  // prd.sigma_t    = make_float3(0.0f); // Extinction coefficient: sigma_a + sigma_s.
-  //prd.walk       = 0;                 // Number of random walk steps taken through volume scattering. 
-  prd.typeEvent  = BSDF_EVENT_ABSORB; // Initialize for exit. (Otherwise miss programs do not work.)
+  prd->radiance   = make_float3(0.0f);
+  prd->pdf        = 0.0f;
+  prd->throughput = make_float3(1.0f);
+  prd->occlusion  = 1.0f;
+  // prd->sigma_t    = make_float3(0.0f); // Extinction coefficient: sigma_a + sigma_s.
+  //prd->walk       = 0;                 // Number of random walk steps taken through volume scattering. 
+  prd->typeEvent  = BSDF_EVENT_ABSORB; // Initialize for exit. (Otherwise miss programs do not work.)
   
   // Nested material handling. 
-  prd.idxStack   = 0;
+  prd->idxStack   = 0;
   // Small stack of four entries of which the first is vacuum.
-  prd.stack[0].absorption_ior  = make_float4(0.0f, 0.0f, 0.0f, 1.0f); // No volume absorption, no effective IOR.
-  //prd.stack[0].scattering_bias = make_float4(0.0f);  // No volume scattering, isotropic volume scattering.
+  prd->stack[0].absorption_ior  = make_float4(0.0f, 0.0f, 0.0f, 1.0f); // No volume absorption, no effective IOR.
+  //prd->stack[0].scattering_bias = make_float4(0.0f);  // No volume scattering, isotropic volume scattering.
 
   // Put payload pointer into two unsigned integers. Actually const, but that's not what optixTrace() expects.
-  uint2 payload = splitPointer(&prd);
+  uint2 payload = splitPointer(prd);
 
   // Russian Roulette path termination after a specified number of bounces needs the current depth.
   int depth = 0; // Path segment index. Primary ray is depth == 0. 
@@ -181,22 +181,22 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // Self-intersection avoidance:
     // Offset the ray t_min value by sysData.sceneEpsilon when a geometric primitive was hit by the previous ray.
     // Primary rays and volume scattering miss events will not offset the ray t_min.
-    const float epsilon = (prd.flags & FLAG_HIT) ? theLaunchParameters.sceneEpsilon : 0.0f;
+    const float epsilon = (prd->flags & FLAG_HIT) ? theLaunchParameters.sceneEpsilon : 0.0f;
 
-    prd.flags    = 0;
+    prd->flags    = 0;
 
     // FIXME Not implementing volume scattering.
     // Special cases for volume scattering!
-    //if (0 < prd.idxStack) // Inside a volume?
+    //if (0 < prd->idxStack) // Inside a volume?
     //{
     //  // Note that this only supports homogeneous volumes so far! 
     //  // No change in sigma_s along the random walk here.
-    //  const float3 sigma_s = make_float3(prd.stack[prd.idxStack].scattering_bias);
+    //  const float3 sigma_s = make_float3(prd->stack[prd->idxStack].scattering_bias);
 
     //  if (isNotNull(sigma_s)) // We're inside a volume and it has volume scattering?
     //  {
     //    // Indicate that we're inside a random walk. This changes the behavior of the radiance ray miss programs.
-    //    prd.flags |= FLAG_VOLUME_SCATTERING;
+    //    prd->flags |= FLAG_VOLUME_SCATTERING;
 
     //    // Random walk through scattering volume, sampling the distance.
     //    // Note that the entry and exit of the volume is done according to the BSDF sampling.
@@ -204,15 +204,15 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     //    // When the number of random walk steps has been exceeded, the next ray is shot with distance RT_DEFAULT_MAX
     //    // to hit something. If that results in a transmission the scattering volume is left.
     //    // If not, this continues until the maximum path length has been exceeded.
-    //    if (prd.walk < sysData.walkLength)
+    //    if (prd->walk < sysData.walkLength)
     //    {
-    //      const float3 albedo = safe_div(sigma_s, prd.sigma_t);
-    //      const float2 xi     = rng2(prd.seed);
+    //      const float3 albedo = safe_div(sigma_s, prd->sigma_t);
+    //      const float2 xi     = rng2(prd->seed);
     //      
-    //      const float s = sampleDensity(albedo, prd.throughput, prd.sigma_t, xi.x, prd.pdfVolume);
+    //      const float s = sampleDensity(albedo, prd->throughput, prd->sigma_t, xi.x, prd->pdfVolume);
 
     //      // Prevent logf(0.0f) by sampling the inverse range (0.0f, 1.0f].
-    //      prd.distance = -logf(1.0f - xi.y) / s;
+    //      prd->distance = -logf(1.0f - xi.y) / s;
     //    }
     //  }
     //}
@@ -220,7 +220,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // // Note that the primary rays and volume scattering miss cases do not offset the ray t_min by sysData.sceneEpsilon.
 #if SER_MODE == 0
     optixTrace(theLaunchParameters.handle,
-               prd.pos, prd.wi, // origin, direction
+               prd->pos, prd->wi, // origin, direction
                epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
                OptixVisibilityMask(0xFF), 
                // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
@@ -230,7 +230,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
                payload.x, payload.y);
 #elif SER_MODE > 0 && SER_MODE < 100
       optixTraverse(theLaunchParameters.handle,
-                prd.pos, prd.wi, // origin, direction
+                prd->pos, prd->wi, // origin, direction
                 epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
                 OptixVisibilityMask(0xFF), 
                 // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
@@ -255,11 +255,11 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
       }
       
       #elif SER_MODE == 5
-      prd.sampleLobe = rng(prd.seed);
-      if (depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
+      prd->sampleLobe = rng(prd->seed);
+      if (depth > 0) optixReorder(lobeHint(prd->sampleLobe), LOBE_HINT_BITS);
       #elif SER_MODE == 6
-      prd.sampleLobe = rng(prd.seed);
-      if (depth > 0) optixReorder(conditionalLobeHintForHitObject(prd.sampleLobe), 2);
+      prd->sampleLobe = rng(prd->seed);
+      if (depth > 0) optixReorder(conditionalLobeHintForHitObject(prd->sampleLobe), 2);
       #endif
       optixInvoke(payload.x, payload.y);
 #elif SER_MODE == 100
@@ -269,13 +269,13 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
 
     int terminatePath = 0;
     // Path termination by miss shader or sample() routines.
-    if ((prd.typeEvent == BSDF_EVENT_ABSORB) || isNull(prd.throughput))
+    if ((prd->typeEvent == BSDF_EVENT_ABSORB) || isNull(prd->throughput))
     {
       if (theLaunchParameters.showEnvironment == 0 && // If the environment should not be shown in primary rays and 
           depth == 0 &&                               // it's a primary ray and 
-          (prd.flags & FLAG_HIT) == 0)                // it did not hit anything then 
+          (prd->flags & FLAG_HIT) == 0)                // it did not hit anything then 
       {
-        prd.radiance = make_float3(0.0f);             // return black instead of the miss program result.
+        prd->radiance = make_float3(0.0f);             // return black instead of the miss program result.
       }
       terminatePath = 1;
       break; // Path termination.
@@ -285,54 +285,54 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // Unbiased Russian Roulette path termination.
     if (theLaunchParameters.pathLengths.x <= depth && !terminatePath) // Start termination after a minimum number of bounces.
     {
-      const float probability = fmaxf(prd.throughput);
+      const float probability = fmaxf(prd->throughput);
 
-      if (probability < rng(prd.seed)) // Paths with lower probability to continue are terminated earlier.
+      if (probability < rng(prd->seed)) // Paths with lower probability to continue are terminated earlier.
       {
         
         terminatePath = 1;
         break; // Path termination.
       }
 
-      prd.throughput /= probability; // Path isn't terminated. Adjust the throughput so that the average is right again.
+      prd->throughput /= probability; // Path isn't terminated. Adjust the throughput so that the average is right again.
     }
 
     // We're inside a volume and the scatter ray missed.
-    //if (prd.flags & FLAG_VOLUME_SCATTERING_MISS) // This implies FLAG_VOLUME_SCATTERING.
+    //if (prd->flags & FLAG_VOLUME_SCATTERING_MISS) // This implies FLAG_VOLUME_SCATTERING.
     //{
     //  // Random walk through scattering volume, sampling the direction according to the phase function.
-    //  sampleVolumeScattering(rng2(prd.seed), prd.stack[prd.idxStack].scattering_bias.w, prd.wi);
+    //  sampleVolumeScattering(rng2(prd->seed), prd->stack[prd->idxStack].scattering_bias.w, prd->wi);
     //}
     #if SER_MODE == 2
     optixReorder();
     #elif SER_MODE == 4
-    optixReorder(prd.typeEvent, 2);
+    optixReorder(prd->typeEvent, 2);
     #endif
     
     ++depth; // Next path segment.
   }
-  return prd.radiance;
+  return prd->radiance;
 }
 
 #elif SER_MODE == 100
 // Called by raygen.
 // @return radiance
-__forceinline__ __device__ float3 integrator(PerRayData& prd)
+__forceinline__ __device__ float3 integrator(PerRayData* prd)
 {
   // The integrator starts with black radiance and full path throughput.
-  prd.radiance   = make_float3(0.0f);
-  prd.pdf        = 0.0f;
-  prd.throughput = make_float3(1.0f);
-  prd.occlusion  = 1.0f;
-  // prd.sigma_t    = make_float3(0.0f); // Extinction coefficient: sigma_a + sigma_s.
-  //prd.walk       = 0;                 // Number of random walk steps taken through volume scattering. 
-  prd.typeEvent  = BSDF_EVENT_ABSORB; // Initialize for exit. (Otherwise miss programs do not work.)
+  prd->radiance   = make_float3(0.0f);
+  prd->pdf        = 0.0f;
+  prd->throughput = make_float3(1.0f);
+  prd->occlusion  = 1.0f;
+  // prd->sigma_t    = make_float3(0.0f); // Extinction coefficient: sigma_a + sigma_s.
+  //prd->walk       = 0;                 // Number of random walk steps taken through volume scattering. 
+  prd->typeEvent  = BSDF_EVENT_ABSORB; // Initialize for exit. (Otherwise miss programs do not work.)
   
   // Nested material handling. 
-  prd.idxStack   = 0;
+  prd->idxStack   = 0;
   // Small stack of four entries of which the first is vacuum.
-  prd.stack[0].absorption_ior  = make_float4(0.0f, 0.0f, 0.0f, 1.0f); // No volume absorption, no effective IOR.
-  //prd.stack[0].scattering_bias = make_float4(0.0f);  // No volume scattering, isotropic volume scattering.
+  prd->stack[0].absorption_ior  = make_float4(0.0f, 0.0f, 0.0f, 1.0f); // No volume absorption, no effective IOR.
+  //prd->stack[0].scattering_bias = make_float4(0.0f);  // No volume scattering, isotropic volume scattering.
 
   // Put payload pointer into two unsigned integers. Actually const, but that's not what optixTrace() expects.
   uint2 payload = splitPointer(&prd);
@@ -345,22 +345,22 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // Self-intersection avoidance:
     // Offset the ray t_min value by sysData.sceneEpsilon when a geometric primitive was hit by the previous ray.
     // Primary rays and volume scattering miss events will not offset the ray t_min.
-    const float epsilon = (prd.flags & FLAG_HIT) ? theLaunchParameters.sceneEpsilon : 0.0f;
+    const float epsilon = (prd->flags & FLAG_HIT) ? theLaunchParameters.sceneEpsilon : 0.0f;
 
-    prd.flags    = 0;
+    prd->flags    = 0;
 
     // FIXME Not implementing volume scattering.
     // Special cases for volume scattering!
-    //if (0 < prd.idxStack) // Inside a volume?
+    //if (0 < prd->idxStack) // Inside a volume?
     //{
     //  // Note that this only supports homogeneous volumes so far! 
     //  // No change in sigma_s along the random walk here.
-    //  const float3 sigma_s = make_float3(prd.stack[prd.idxStack].scattering_bias);
+    //  const float3 sigma_s = make_float3(prd->stack[prd->idxStack].scattering_bias);
 
     //  if (isNotNull(sigma_s)) // We're inside a volume and it has volume scattering?
     //  {
     //    // Indicate that we're inside a random walk. This changes the behavior of the radiance ray miss programs.
-    //    prd.flags |= FLAG_VOLUME_SCATTERING;
+    //    prd->flags |= FLAG_VOLUME_SCATTERING;
 
     //    // Random walk through scattering volume, sampling the distance.
     //    // Note that the entry and exit of the volume is done according to the BSDF sampling.
@@ -368,15 +368,15 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     //    // When the number of random walk steps has been exceeded, the next ray is shot with distance RT_DEFAULT_MAX
     //    // to hit something. If that results in a transmission the scattering volume is left.
     //    // If not, this continues until the maximum path length has been exceeded.
-    //    if (prd.walk < sysData.walkLength)
+    //    if (prd->walk < sysData.walkLength)
     //    {
-    //      const float3 albedo = safe_div(sigma_s, prd.sigma_t);
-    //      const float2 xi     = rng2(prd.seed);
+    //      const float3 albedo = safe_div(sigma_s, prd->sigma_t);
+    //      const float2 xi     = rng2(prd->seed);
     //      
-    //      const float s = sampleDensity(albedo, prd.throughput, prd.sigma_t, xi.x, prd.pdfVolume);
+    //      const float s = sampleDensity(albedo, prd->throughput, prd->sigma_t, xi.x, prd->pdfVolume);
 
     //      // Prevent logf(0.0f) by sampling the inverse range (0.0f, 1.0f].
-    //      prd.distance = -logf(1.0f - xi.y) / s;
+    //      prd->distance = -logf(1.0f - xi.y) / s;
     //    }
     //  }
     //}
@@ -384,7 +384,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // // Note that the primary rays and volume scattering miss cases do not offset the ray t_min by sysData.sceneEpsilon.
     if(theLaunchParameters.SERMode == 0)
     optixTrace(theLaunchParameters.handle,
-               prd.pos, prd.wi, // origin, direction
+               prd->pos, prd->wi, // origin, direction
                epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
                OptixVisibilityMask(0xFF), 
                // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
@@ -394,7 +394,7 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
                payload.x, payload.y);
     else{
       optixTraverse(theLaunchParameters.handle,
-                prd.pos, prd.wi, // origin, direction
+                prd->pos, prd->wi, // origin, direction
                 epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
                 OptixVisibilityMask(0xFF), 
                 // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
@@ -418,13 +418,13 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
       }
       else if(theLaunchParameters.SERMode == 5)
       {
-        prd.sampleLobe = rng(prd.seed); 
-        if(depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
+        prd->sampleLobe = rng(prd->seed); 
+        if(depth > 0) optixReorder(lobeHint(prd->sampleLobe), LOBE_HINT_BITS);
       }
       else if(theLaunchParameters.SERMode == 6)
       {
-        prd.sampleLobe = rng(prd.seed);
-        if(depth > 0) optixReorder(conditionalLobeHintForHitObject(prd.sampleLobe), 2);
+        prd->sampleLobe = rng(prd->seed);
+        if(depth > 0) optixReorder(conditionalLobeHintForHitObject(prd->sampleLobe), 2);
       }
       optixInvoke(payload.x, payload.y);
     }
@@ -433,13 +433,13 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
 
     int terminatePath = 0;
     // Path termination by miss shader or sample() routines.
-    if ((prd.typeEvent == BSDF_EVENT_ABSORB) || isNull(prd.throughput))
+    if ((prd->typeEvent == BSDF_EVENT_ABSORB) || isNull(prd->throughput))
     {
       if (theLaunchParameters.showEnvironment == 0 && // If the environment should not be shown in primary rays and 
           depth == 0 &&                               // it's a primary ray and 
-          (prd.flags & FLAG_HIT) == 0)                // it did not hit anything then 
+          (prd->flags & FLAG_HIT) == 0)                // it did not hit anything then 
       {
-        prd.radiance = make_float3(0.0f);             // return black instead of the miss program result.
+        prd->radiance = make_float3(0.0f);             // return black instead of the miss program result.
       }
       terminatePath = 1;
       break; // Path termination.
@@ -449,32 +449,32 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // Unbiased Russian Roulette path termination.
     if (theLaunchParameters.pathLengths.x <= depth && !terminatePath) // Start termination after a minimum number of bounces.
     {
-      const float probability = fmaxf(prd.throughput);
+      const float probability = fmaxf(prd->throughput);
 
-      if (probability < rng(prd.seed)) // Paths with lower probability to continue are terminated earlier.
+      if (probability < rng(prd->seed)) // Paths with lower probability to continue are terminated earlier.
       {
         
         terminatePath = 1;
         break; // Path termination.
       }
 
-      prd.throughput /= probability; // Path isn't terminated. Adjust the throughput so that the average is right again.
+      prd->throughput /= probability; // Path isn't terminated. Adjust the throughput so that the average is right again.
     }
 
     // We're inside a volume and the scatter ray missed.
-    //if (prd.flags & FLAG_VOLUME_SCATTERING_MISS) // This implies FLAG_VOLUME_SCATTERING.
+    //if (prd->flags & FLAG_VOLUME_SCATTERING_MISS) // This implies FLAG_VOLUME_SCATTERING.
     //{
     //  // Random walk through scattering volume, sampling the direction according to the phase function.
-    //  sampleVolumeScattering(rng2(prd.seed), prd.stack[prd.idxStack].scattering_bias.w, prd.wi);
+    //  sampleVolumeScattering(rng2(prd->seed), prd->stack[prd->idxStack].scattering_bias.w, prd->wi);
     //}
     if(theLaunchParameters.SERMode == 2)
     optixReorder();
     else if(theLaunchParameters.SERMode == 4)
-    optixReorder(prd.typeEvent, 2);
+    optixReorder(prd->typeEvent, 2);
     
     ++depth; // Next path segment.
   }
-  return prd.radiance;
+  return prd->radiance;
 }
 #endif
 
@@ -484,7 +484,8 @@ extern "C" __global__ void __raygen__path_tracer()
   //const uint2 theLaunchDim   = make_uint2(optixGetLaunchDimensions());
   const uint2 theLaunchIndex = make_uint2(optixGetLaunchIndex());
 
-  PerRayData prd;
+  const unsigned int index = theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x;
+  PerRayData* prd = theLaunchParameters.bufferPRD + index;
   
   float2 fragment;
 
@@ -492,14 +493,14 @@ extern "C" __global__ void __raygen__path_tracer()
   {
     // Initialize the random number generator seed from the linear pixel index and the iteration index.
     // PERF This template really generates a lot of instructions.
-    prd.seed = tea<4>(theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x, theLaunchParameters.iteration); 
+    prd->seed = tea<4>(theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x, theLaunchParameters.iteration); 
 
     // Calculate primary ray direction from perspective camera position into the scene, in world space.
-    fragment = make_float2(theLaunchIndex) + rng2(prd.seed); // Jitter sub-pixel location.
+    fragment = make_float2(theLaunchIndex) + rng2(prd->seed); // Jitter sub-pixel location.
   }
   else // Picking ray.
   {
-    prd.indexMaterial = -1; // Default result when not hitting anything.
+    prd->indexMaterial = -1; // Default result when not hitting anything.
 
     fragment = theLaunchParameters.picking;
   }
@@ -509,18 +510,18 @@ extern "C" __global__ void __raygen__path_tracer()
   if (theLaunchParameters.cameraType) // perspective camera
   {
     // All primary rays start at the camera position and go through the camera plane at the end of the W vector.
-    prd.pos = theLaunchParameters.cameraP;
-    prd.wi  = normalize(theLaunchParameters.cameraU * ndc.x +
+    prd->pos = theLaunchParameters.cameraP;
+    prd->wi  = normalize(theLaunchParameters.cameraU * ndc.x +
                         theLaunchParameters.cameraV * ndc.y + 
                         theLaunchParameters.cameraW);
   }
   else // if orthographic camera
   {
     // Primary rays start on a camera plane at the camera postion and all directions are parallel.
-    prd.pos = theLaunchParameters.cameraP + 
+    prd->pos = theLaunchParameters.cameraP + 
               theLaunchParameters.cameraU * ndc.x +
               theLaunchParameters.cameraV * ndc.y;
-    prd.wi  = theLaunchParameters.cameraW; // W is normalized for orthographic cameras.
+    prd->wi  = theLaunchParameters.cameraW; // W is normalized for orthographic cameras.
   }
 
   float3 radiance = integrator(prd);
@@ -560,7 +561,7 @@ extern "C" __global__ void __raygen__path_tracer()
   }
   else // Picking.
   {
-    theLaunchParameters.bufferPicking[0] = prd.indexMaterial;
+    theLaunchParameters.bufferPicking[0] = prd->indexMaterial;
   }
 }
 
@@ -571,7 +572,8 @@ extern "C" __global__ void __raygen__path_tracer_surface()
   //const uint2 theLaunchDim   = make_uint2(optixGetLaunchDimensions());
   const uint2 theLaunchIndex = make_uint2(optixGetLaunchIndex());
 
-  PerRayData prd;
+  const unsigned int index = theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x;
+  PerRayData* prd = theLaunchParameters.bufferPRD + index;
   
   float2 fragment;
 
@@ -579,14 +581,14 @@ extern "C" __global__ void __raygen__path_tracer_surface()
   {
     // Initialize the random number generator seed from the linear pixel index and the iteration index.
     // PERF This template really generates a lot of instructions.
-    prd.seed = tea<4>(theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x, theLaunchParameters.iteration); 
+    prd->seed = tea<4>(theLaunchParameters.resolution.x * theLaunchIndex.y + theLaunchIndex.x, theLaunchParameters.iteration); 
 
     // Calculate primary ray direction from perspective camera position into the scene, in world space.
-    fragment = make_float2(theLaunchIndex) + rng2(prd.seed); // Jitter sub-pixel location.
+    fragment = make_float2(theLaunchIndex) + rng2(prd->seed); // Jitter sub-pixel location.
   }
   else // Picking ray.
   {
-    prd.indexMaterial = -1; // Default result when not hitting anything.
+    prd->indexMaterial = -1; // Default result when not hitting anything.
 
     fragment = theLaunchParameters.picking;
   }
@@ -596,18 +598,18 @@ extern "C" __global__ void __raygen__path_tracer_surface()
   if (theLaunchParameters.cameraType) // perspective camera
   {
     // All primary rays start at the camera position and go through the camera plane at the end of the W vector.
-    prd.pos = theLaunchParameters.cameraP;
-    prd.wi  = normalize(theLaunchParameters.cameraU * ndc.x +
+    prd->pos = theLaunchParameters.cameraP;
+    prd->wi  = normalize(theLaunchParameters.cameraU * ndc.x +
                         theLaunchParameters.cameraV * ndc.y + 
                         theLaunchParameters.cameraW);
   }
   else // if orthographic camera
   {
     // Primary rays start on a camera plane at the camera postion and all directions are parallel.
-    prd.pos = theLaunchParameters.cameraP + 
+    prd->pos = theLaunchParameters.cameraP + 
               theLaunchParameters.cameraU * ndc.x +
               theLaunchParameters.cameraV * ndc.y;
-    prd.wi  = theLaunchParameters.cameraW; // W is normalized for orthographic cameras.
+    prd->wi  = theLaunchParameters.cameraW; // W is normalized for orthographic cameras.
   }
 
   float3 radiance = integrator(prd);
@@ -644,7 +646,7 @@ extern "C" __global__ void __raygen__path_tracer_surface()
   }
   else // Picking.
   {
-    theLaunchParameters.bufferPicking[0] = prd.indexMaterial;
+    theLaunchParameters.bufferPicking[0] = prd->indexMaterial;
   }
 }
 
