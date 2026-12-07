@@ -45,7 +45,10 @@ Options::Options()
   , m_widthResolution(toInt(512 * getViewportScale()))
   , m_heightResolution(toInt(512 * getViewportScale()))
   , m_launches(1)
-  , m_interop(0)
+  , m_maxIterations(0)
+  , m_pathLengthMin(2)
+  , m_pathLengthMax(6)
+  , m_interop(0) 
   , m_miss(2)
   , m_punctual(true)
   , m_sphereRadiusFraction(0.005f)
@@ -177,6 +180,25 @@ bool Options::parseCommandLine(int argc, char *argv[])
       }
       m_sphereRadiusFraction = static_cast<float>(std::atof(argv[++i]));
     }
+    else if(arg == "-s" || arg == "--spp"){
+      if (i == argc - 1)
+      {
+        std::cerr << "ERROR: Option '" << arg << "' requires additional argument.\n";
+        printUsage(argv[0]);
+        return false;
+      }
+      m_maxIterations = atoi(argv[++i]);
+    }
+    else if(arg == "-d" || arg == "--depth"){
+      if (i >= argc - 2)
+      {
+        std::cerr << "ERROR: Option '" << arg << "' requires additional arguments.\n";
+        printUsage(argv[0]);
+        return false;
+      }
+      m_pathLengthMin = atoi(argv[++i]);
+      m_pathLengthMax = atoi(argv[++i]);
+    }
     else
     {
       std::cerr << "ERROR: Unknown option '" << arg << "'\n";
@@ -278,6 +300,21 @@ int Options::getHeightResolution() const
 int Options::getLaunches() const
 {
   return m_launches;
+}
+
+int Options::getMaxIterations() const
+{
+  return m_maxIterations;
+}
+
+int Options::getPathLengthMin() const
+{
+  return m_pathLengthMin;
+}
+
+int Options::getPathLengthMax() const
+{
+  return m_pathLengthMax;
 }
 
 int Options::getInterop() const

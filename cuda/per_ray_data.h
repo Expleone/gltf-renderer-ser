@@ -107,7 +107,9 @@ struct PerRayData
 #if SER_MODE == 5 || SER_MODE == 6 || SER_MODE == 100
   float sampleLobe;   // SER_MODE 5/6: lobe-selection sample drawn in raygen before optixReorder(). Used as the coherence hint and consumed by closest-hit.
 #endif
-  
+  #if LOBE_STATS == 1 && SER_MODE == 6
+  int lobe; 
+  #endif
   float3 pos;         // Current surface hit point or volume sample point, in world space
   // float  distance;    // Distance from the ray origin to the current position, in world space. Needed for absorption of nested materials.
   

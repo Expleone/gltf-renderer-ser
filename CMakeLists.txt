@@ -405,8 +405,9 @@ set_property(TARGET ${OPTIX_LIB} PROPERTY CUDA_ARCHITECTURES ${LIB_CUDA_ARCHITEC
 #
 
 set(SER_MODE 0 CACHE STRING "SER variant: 0=off, 1=reorder before invoke, 2=reorder at end of loop, 3=material hint, 4=lobe-event hint at end of loop, 5=pre-drawn lobe hint before invoke, 6=conditional lobe hint before invoke, 100=runtime selectable")
+set(LOBE_STATS 0 CACHE STRING "Collects info on lobe prediction correctness")
 set(LOBE_HINT_BITS 2 CACHE STRING "Coherence hint bits for SER_MODE 5 (1 to 16)")
-target_compile_definitions(${OPTIX_LIB} PRIVATE SER_MODE=${SER_MODE} LOBE_HINT_BITS=${LOBE_HINT_BITS})
+target_compile_definitions(${OPTIX_LIB} PRIVATE SER_MODE=${SER_MODE} LOBE_HINT_BITS=${LOBE_HINT_BITS} LOBE_STATS=${LOBE_STATS})
 
 target_compile_options(${OPTIX_LIB} PRIVATE 
   $<$<COMPILE_LANGUAGE:CUDA>:
@@ -444,7 +445,7 @@ add_executable(${PROJECT_NAME}
 
 set_property(TARGET ${PROJECT_NAME} PROPERTY CUDA_SEPARABLE_COMPILATION ON) # -rdc=true (--relocatable-device-code=true)
 set_property(TARGET ${PROJECT_NAME} PROPERTY CUDA_ARCHITECTURES ${CMAKE_CUDA_ARCHITECTURES}) 
-target_compile_definitions(${PROJECT_NAME} PRIVATE SER_MODE=${SER_MODE})
+target_compile_definitions(${PROJECT_NAME} PRIVATE SER_MODE=${SER_MODE} LOBE_STATS=${LOBE_STATS})
 
 if(MSVC)
 target_compile_options(${PROJECT_NAME} PRIVATE 

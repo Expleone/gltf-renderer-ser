@@ -52,6 +52,9 @@ struct LaunchParameters
   float4* bufferAccum;   // Output buffer for the accumulated linear radiance
   int*    bufferPicking; // Output buffer for the picked material index (single integer).
 
+  #if LOBE_STATS == 1 && SER_MODE == 6
+  unsigned long long* lobe_conf_matrix; 
+  #endif
 
   int2   resolution; // Rendering resolution. Usually matches optixGetLaunchDimensions, except when picking!
   float2 picking;    // Screen space coordinate of the picking ray inside the resolution

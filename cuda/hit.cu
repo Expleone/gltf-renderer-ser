@@ -1608,6 +1608,10 @@ __forceinline__ __device__ void chRadiance()
   // but many glTF models are very low-resolution geometry and details are baked into normal and occlusion maps.
   // Apply the occlusion value to diffuse and metal reflection lobes when lit by environment lights.
   thePrd->occlusion = 1.0f;
+
+  #if LOBE_STATS == 1 && SER_MODE == 6
+  thePrd->lobe = lobe;
+  #endif
   
   switch (lobe) 
   {

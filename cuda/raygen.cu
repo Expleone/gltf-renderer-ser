@@ -220,16 +220,6 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
     // // Note that the primary rays and volume scattering miss cases do not offset the ray t_min by sysData.sceneEpsilon.
 #if SER_MODE == 0
     optixTrace(theLaunchParameters.handle,
-               prd.pos, prd.wi, // origin, direction
-               epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
-               OptixVisibilityMask(0xFF), 
-               // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
-               // culling depending on the material doubleSided condition.
-               OPTIX_RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 
-               TYPE_RAY_RADIANCE, NUM_RAY_TYPES, TYPE_RAY_RADIANCE,
-               payload.x, payload.y);
-#elif SER_MODE > 0 && SER_MODE < 100
-      optixTraverse(theLaunchParameters.handle,
                 prd.pos, prd.wi, // origin, direction
                 epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
                 OptixVisibilityMask(0xFF), 
@@ -238,34 +228,68 @@ __forceinline__ __device__ float3 integrator(PerRayData& prd)
                 OPTIX_RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 
                 TYPE_RAY_RADIANCE, NUM_RAY_TYPES, TYPE_RAY_RADIANCE,
                 payload.x, payload.y);
+#elif SER_MODE > 0 && SER_MODE < 100
+    optixTraverse(theLaunchParameters.handle,
+              prd.pos, prd.wi, // origin, direction
+              epsilon, RT_DEFAULT_MAX, 0.0f, // tmin, tmax, time
+              OptixVisibilityMask(0xFF), 
+              // GLTF default is backface culling enabled, but the GAS OptixGeometryFlags disable
+              // culling depending on the material doubleSided condition.
+              OPTIX_RAY_FLAG_CULL_BACK_FACING_TRIANGLES, 
+              TYPE_RAY_RADIANCE, NUM_RAY_TYPES, TYPE_RAY_RADIANCE,
+              payload.x, payload.y);
 
-      #if SER_MODE == 1
-      if(depth > 0) optixReorder();
-      #elif SER_MODE == 3
+    #if SER_MODE == 1
+    if(depth > 0) optixReorder();
+    #elif SER_MODE == 3
 
-      if(depth > 0){
-        if(!optixHitObjectIsMiss()){
-          const HitGroupData* hitGroupData = reinterpret_cast<HitGroupData*>(optixHitObjectGetSbtDataPointer());
-          const MaterialData& material = hitGroupData->materialData;
-          int hint = material.index << 13;
-          optixReorder(hint, 16);
-        }else{
-          optixReorder();
-        }
+    if(depth > 0){
+      if(!optixHitObjectIsMiss()){
+        const HitGroupData* hitGroupData = reinterpret_cast<HitGroupData*>(optixHitObjectGetSbtDataPointer());
+        const MaterialData& material = hitGroupData->materialData;
+        int hint = material.index << 13;
+        optixReorder(hint, 16);
+      }else{
+        optixReorder();
       }
-      
-      #elif SER_MODE == 5
-      prd.sampleLobe = rng(prd.seed);
-      if (depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
-      #elif SER_MODE == 6
-      prd.sampleLobe = rng(prd.seed);
-      if (depth > 0) optixReorder(conditionalLobeHintForHitObject(prd.sampleLobe), 2);
-      #endif
-      optixInvoke(payload.x, payload.y);
-#elif SER_MODE == 100
+    }
+    
+    #elif SER_MODE == 5
+    prd.sampleLobe = rng(prd.seed);
+    if (depth > 0) optixReorder(lobeHint(prd.sampleLobe), LOBE_HINT_BITS);
+    #elif SER_MODE == 6
+    prd.sampleLobe = rng(prd.seed);
+    unsigned int hint = conditionalLobeHintForHitObject(prd.sampleLobe);
+    #if LOBE_STATS == 1
+    prd.lobe = -1;
+    #endif
+    if (depth > 0){ optixReorder(hint, 2);}
+    #endif
+    optixInvoke(payload.x, payload.y);
 
 #endif
     
+    #if LOBE_STATS == 1 && SER_MODE == 6 
+    if(hint > 0 && prd.lobe >=0){
+      int idx, idy; 
+      switch(hint){
+        case 1:
+          idy = 3;
+          break;
+        case 2:
+          idy = 1;
+          break;
+        case 3:
+          idy = 0;  
+          break;
+        default:
+          idy = 0;
+      }
+      idx = prd.lobe;
+      atomicAdd(theLaunchParameters.lobe_conf_matrix + idy*6 + idx, 1ull);
+    }
+    
+    #endif 
 
     int terminatePath = 0;
     // Path termination by miss shader or sample() routines.

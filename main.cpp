@@ -87,7 +87,7 @@ int runApp(Options const& options)
 
   g_app = new Application(window, options);
   utils::Timer timeRender;
-
+  auto startRender = timeRender.getElapsedMilliseconds();
   //
   // Main loop
   //
@@ -104,11 +104,20 @@ int runApp(Options const& options)
     {
       timeRender.start();
     }
-
+    if(g_app->getIterations() == 0){
+      startRender = timeRender.getElapsedMilliseconds();
+    }
     if (g_app->render()) // OptiX rendering. Returns true when there is a new image which is not the case while picking.
     {
+      if(g_app->getMaxIterations() > 0 && g_app->getIterations() == g_app->getMaxIterations() ){
+        auto renderTime =  timeRender.getElapsedMilliseconds() - startRender;
+        std::cout << g_app->getMaxIterations() << " iterations completed in " << renderTime << "ms." << std::endl;
+      }
       g_app->update();
     }
+
+    
+    
     g_app->guiNewFrame();
     // g_app->guiReferenceManual(); // The ImGui "Programming Manual" as example code.
     g_app->guiWindow();

@@ -233,7 +233,9 @@ Application::Application(GLFWwindow* window,
   m_resolution.x = std::max(1, options.getWidthResolution());
   m_resolution.y = std::max(1, options.getHeightResolution());
   m_isDirtyResolution = true;
-  m_launches  = options.getLaunches();
+  m_launches = options.getLaunches();
+  m_maxIterations = options.getMaxIterations();
+  
   m_interop   = options.getInterop();
   m_punctual  = options.getPunctual();
   m_missID    = options.getMiss();
@@ -341,6 +343,7 @@ Application::Application(GLFWwindow* window,
   }
   
   initRenderer(true); // First time initialization.
+  m_launchParameters.pathLengths = make_int2(options.getPathLengthMin(), options.getPathLengthMax());
 }
 
 
@@ -1324,19 +1327,21 @@ bool Application::render()
     }
     // repaint == false here! No need to update the rendered image when only picking.
   }
-  else
+  else if(m_maxIterations <= 0 || m_launchParameters.iteration < m_maxIterations)
   {
     //
     // RENDERING
     //
-    unsigned int iteration = m_launchParameters.iteration;
-
+    int iteration = m_launchParameters.iteration;
+    int launches;
+    if(0 < m_maxIterations) launches = min(m_launches, m_maxIterations - iteration);
+    else launches = m_launches;
     if (m_benchmarkMode == SAMPLES_PER_SECOND)
     {
       CUDA_CHECK( cudaDeviceSynchronize() );
       utils::Timer tLaunches;
 
-      for (int i = 0; i < m_launches; ++i)
+      for (int i = 0; i < launches; ++i)
       {
         // Fill the vector with the iteration indices for the next m_launches.
         m_iterations[i] = iteration++;
@@ -1349,14 +1354,14 @@ bool Application::render()
       CUDA_CHECK( cudaDeviceSynchronize() ); // Wait until all kernels finished.
 
       const float milliseconds = tLaunches.getElapsedMilliseconds();
-      const float sps = m_launches * 1000.0f / milliseconds;
+      const float sps = launches * 1000.0f / milliseconds;
       //std::cout << sps << " samples per second (" << m_launches << " launches in " << milliseconds << " ms)\n";
 
       setBenchmarkValue(sps);
     }
     else
     {
-      for (int i = 0; i < m_launches; ++i)
+      for (int i = 0; i < launches; ++i)
       {
         m_iterations[i] = iteration++; // See comments above.
         CUDA_CHECK( cudaMemcpyAsync(reinterpret_cast<void*>(&m_d_launchParameters->iteration), &m_iterations[i], sizeof(unsigned int), cudaMemcpyHostToDevice, m_cudaStream) );
@@ -1365,7 +1370,7 @@ bool Application::render()
       CUDA_CHECK( cudaDeviceSynchronize() ); // Wait for all kernels to have finished.
     }
 
-    m_launchParameters.iteration += m_launches; // Skip the number of rendered sub frames inside the host launch parameters.
+    m_launchParameters.iteration += launches; // Skip the number of rendered sub frames inside the host launch parameters.
   
     repaint = true; // Indicate that there is a new image.
   }
@@ -4813,6 +4818,20 @@ void Application::addSampler(
   m_samplers.push_back(cuda_tex);
 }
 
+void print_lobe_stats(unsigned long long* stats){
+  int cols = 6; 
+  int width = 16;
+
+  for (int i = 0; i < 36; ++i) {
+      std::cout << std::setw(width) << stats[i];
+      
+      if ((i + 1) % cols == 0) {
+          std::cout << '\n';
+      }
+  }
+
+}
+
 
 void Application::cleanup()
 {
@@ -4895,6 +4914,12 @@ void Application::cleanup()
   {
     CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.bufferPicking)) );
   }
+  #if LOBE_STATS == 1 && SER_MODE == 6
+  unsigned long long stats[36];
+  CUDA_CHECK(cudaMemcpy(stats, m_launchParameters.lobe_conf_matrix, 36*sizeof(unsigned long long), cudaMemcpyDeviceToHost)) 
+  print_lobe_stats(stats);
+  CUDA_CHECK( cudaFree(reinterpret_cast<void*>(m_launchParameters.lobe_conf_matrix)) );
+  #endif
   
   m_growMorphWeights.clear();
   m_growSkinMatrices.clear();
@@ -6177,9 +6202,14 @@ void Application::initLaunchParameters()
   // Output buffer for the picked material index.
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&m_launchParameters.bufferPicking), sizeof(int)) );
 
+  #if LOBE_STATS == 1 && SER_MODE == 6
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&m_launchParameters.lobe_conf_matrix), 36*sizeof(unsigned long long)) );
+  CUDA_CHECK( cudaMemset(m_launchParameters.lobe_conf_matrix, 0, 36*sizeof(unsigned long long)) );
+  #endif
+
   m_launchParameters.resolution       = m_resolution; // Independent of the window client area.
   m_launchParameters.picking          = make_float2(-1.0f); // No picking ray.
-  m_launchParameters.pathLengths      = make_int2(2, 6);
+  m_launchParameters.pathLengths      = make_int2(2, 13);
   m_launchParameters.iteration        = 0u;              // Sub-frame number for the progressive accumulation of results.
   m_launchParameters.sceneEpsilon     = m_epsilonFactor * SCENE_EPSILON_SCALE;
   m_launchParameters.directLighting   = (m_useDirectLighting)   ? 1 : 0;
@@ -6578,4 +6608,12 @@ void Application::cameraTranslate(float dx, float dy, float dz)
     cam.setPosition(pos);
     cam.setLookat(lookat);
   }
+}
+
+
+unsigned int Application::getIterations(){
+  return m_launchParameters.iteration;
+}
+unsigned int Application::getMaxIterations(){
+  return m_maxIterations;
 }

@@ -51,6 +51,9 @@ public:
   int                   getWidthResolution() const;
   int                   getHeightResolution() const;
   int                   getLaunches() const;
+  int                   getMaxIterations() const;
+  int                   getPathLengthMin() const;
+  int                   getPathLengthMax() const;
   int                   getInterop() const;
   bool                  getPunctual() const;
   int                   getMiss() const;
@@ -71,6 +74,9 @@ private:
   int                   m_widthResolution;
   int                   m_heightResolution;
   int                   m_launches;
+  int                   m_maxIterations;
+  int                   m_pathLengthMin;
+  int                   m_pathLengthMax;
   int                   m_interop;
   bool                  m_punctual;
   int                   m_miss;

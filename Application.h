@@ -251,6 +251,9 @@ public:
   int  getBenchmarkMode() const;
   void setBenchmarkValue(const float value); 
 
+  unsigned int getIterations();
+  unsigned int getMaxIterations();
+
 private:
 
   void initOpenGL();
@@ -380,6 +383,8 @@ private:
  
   // Get scene center (needs a valid scene extent!)
   glm::vec3 getSceneCenter() const;
+
+  
 
 private:
   GLFWwindow* m_window;
@@ -608,6 +613,7 @@ private:
   // A vector which contains the asynchronously launched iteration values, filled inside the renderer() function.
   // Defining once here to not resize it on every render call but only when changing the launches value inside the GUI.
   std::vector<unsigned int> m_iterations;
+  int m_maxIterations = 0;
 };
 
 #endif // APPLICATION_H
